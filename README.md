@@ -24,8 +24,8 @@ In Kutt, open **Settings → API key → Generate key**, then paste the key into
 ## Usage
 
 - Publish with Joplin's **Publish note…** dialog as usual. With automatic shortening on, a toast shows the short URL after Joplin writes the share list. With copying on, the short URL goes to the clipboard.
-- Use **Generate shortened URL** on the note toolbar, in the note context menu, or in **Tools → Kutt** for a note published before the plugin was installed. The same menu has commands to copy or open the short URL and view its statistics.
-- To keep the note published, choose **Remove shortened URL**. This deletes a link the plugin created, or forgets the mapping if the link was reused.
+- Use **Generate shortened URL** on the note toolbar or in the note context menu for a note published before the plugin was installed. Right-click also copies the short URL. Open, statistics, and removing only the Kutt link are under **Tools → Kutt**.
+- To keep the note published, choose **Tools → Kutt → Remove shortened URL**. This deletes a link the plugin created, or forgets the mapping if the link was reused.
 - To unpublish, right-click the note and choose **Unpublish and remove shortened URL**. Set **Joplin Server password** first unless you use SAML. The command removes the Joplin share, deletes a Kutt link the plugin created, and leaves any reused Kutt link in place.
 
 ## Dialog mockup
@@ -44,7 +44,7 @@ Short URL:  https://go.example.com/home-lab-documentation
 - The plugin cannot tell that a note is published until Joplin's share list (`sync.shareCache`) contains it. Sync if Generate says the share is not listed yet.
 - Automatic shortening does not backfill shares that already existed the first time the plugin read the share list.
 - Title changes do not change an existing short URL.
-- Note list context menu and Tools → Kutt include `Unpublish and remove shortened URL`. It deletes the Joplin share and deletes the mapped Kutt link only if the plugin created it. Joplin Server and Joplin Cloud need the plugin's Joplin Server password setting. SAML reuses Joplin's stored session.
+- The note context menu has Generate, Copy, and Unpublish. Tools → Kutt has every command. Unpublish deletes the Joplin share and deletes the mapped Kutt link only if the plugin created it. Joplin Server and Joplin Cloud need the plugin's Joplin Server password setting. SAML reuses Joplin's stored session.
 - Automatic cleanup deletes only Kutt links this plugin created and only when that setting is on. After confirmation, the Unpublish command also deletes plugin-created links when automatic cleanup is off. Neither command deletes reused Kutt links.
 - A deleted note's short URL can be removed on this desktop only if this desktop has the local index entry. Another desktop that never loaded the note cannot see that index.
 - Notebook publishing is not shortened.

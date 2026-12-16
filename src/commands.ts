@@ -195,7 +195,7 @@ export async function registerCommands(
   await api.createToolsMenu('kutt-tools', 'Kutt', [
     ...noteCommands.map(item), { type: 'separator' }, item('test'), item('reconcile'),
   ]);
-  for (const command of noteCommands) {
+  for (const command of ['generate', 'copy', 'unpublish']) {
     await api.createNoteMenuItem(`kutt-context-${command}`, `kutt.${command}`);
   }
   await api.createNoteToolbarButton('kutt-toolbar', 'kutt.generate');
