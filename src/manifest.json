@@ -8,6 +8,6 @@
   "app_min_version": "3.7.24",
   "platforms": ["desktop"],
   "categories": ["integrations"],
-  "homepage_url": "",
-  "repository_url": ""
+  "homepage_url": "https://github.com/jonhowe/joplin-kutt#readme",
+  "repository_url": "https://github.com/jonhowe/joplin-kutt"
 }

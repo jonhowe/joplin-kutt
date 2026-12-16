@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Added project links to the plugin manifest, clarified installation and Joplin account requirements, and removed the unused submission script and its dependencies.
+
 ## 0.1.6
 
 Unpublish now shows the note and its short link separately, explains what will stop working, and offers **Unpublish Note** or **Cancel**.
