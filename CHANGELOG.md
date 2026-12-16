@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Kutt and Joplin API requests now require HTTPS unless the endpoint is on the same computer. Plain HTTP remains available on localhost and loopback IP addresses.
+
 ## 0.1.7
 
 Added project links to the plugin manifest, clarified installation and Joplin account requirements, and removed the unused submission script and its dependencies.

@@ -27,6 +27,25 @@ test('Kutt create distinguishes a new link from a reuse hit', async () => {
   }
 });
 
+test('Kutt refuses cleartext credentials except on loopback', async () => {
+  const contacted: string[] = [];
+  const ping = (origin: string) => new KuttClient({ origin, apiKey, fetchImpl: async url => {
+    contacted.push(url);
+    return json({ total: 1 });
+  } }).ping();
+  for (const origin of ['http://kutt.example.test', 'http://192.168.1.2', 'http://127.0.0.1.example.test']) {
+    await assert.rejects(ping(origin), { message: /^Use HTTPS for remote servers/ });
+  }
+  assert.deepEqual(contacted, []);
+  for (const origin of ['http://127.0.0.2:3000', 'http://[::1]:3000']) {
+    assert.equal(await ping(origin), 1);
+  }
+  assert.deepEqual(contacted, [
+    'http://127.0.0.2:3000/api/v2/links?limit=1',
+    'http://[::1]:3000/api/v2/links?limit=1',
+  ]);
+});
+
 test('Kutt errors are credential-safe and failed fetches report status 0', async () => {
   for (const status of [401, 403, 500]) {
     const client = new KuttClient({ origin, apiKey, fetchImpl: async () => json({ error: `X-API-KEY: ${apiKey}` }, status) });

@@ -21,6 +21,8 @@ Download `com.jhowe.joplin-kutt.jpl` from [GitHub Releases](https://github.com/j
 
 In **Options → Kutt**, set the Kutt server URL (for example `https://go.example.com`) and API key. Leave **Custom short domain** blank to use the Kutt default. Automatic shortening, copying, and reuse are on by default. Title-based slugs and automatic deletion are off by default. **Tools → Kutt → Test Kutt connection** checks credentials without creating or deleting a link.
 
+Use `https://` for the Kutt server URL and for Joplin's sync URL when the server is on another machine, including on your LAN. The plugin allows plain HTTP only for `localhost` or a loopback IP address (`127.0.0.0/8` or `::1`) and rejects other HTTP endpoints before sending credentials. This does not change Joplin's own sync or publishing behavior.
+
 Leave **Joplin Server password** blank if you only create, copy, or view short links. On Joplin Server and Joplin Cloud, Kutt needs your Joplin account password only to sign in for **Unpublish and remove shortened URL**. The **Test Kutt connection** command also checks that login if a password is set. Joplin does not expose the password saved in its sync settings to plugins. With Joplin Server SAML, Kutt uses the existing session instead.
 
 ## Kutt API key

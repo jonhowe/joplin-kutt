@@ -12,10 +12,19 @@ export function errorDetail(cause: unknown): string {
   return code && message.includes(code) ? message : [code, message].filter(Boolean).join(': ');
 }
 
+function isLoopback(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
 export async function request<T>(
   fetchImpl: FetchImpl, url: string, init: RequestInit, timeoutMs: number,
   handle: (response: HttpResponse) => Promise<T>, networkError: (cause: unknown) => Error,
 ): Promise<T> {
+  const { protocol, hostname } = new URL(url);
+  if (protocol !== 'https:' && (protocol !== 'http:' || !isLoopback(hostname))) {
+    throw new Error('Use HTTPS for remote servers. HTTP is allowed only for localhost or a loopback IP address.');
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: HttpResponse | undefined;

@@ -20,7 +20,7 @@ export interface SettingsApi {
 }
 
 const kuttItems = {
-  serverUrl: text('Kutt server URL', 'Origin only, for example https://go.example.com. http is allowed for a local server. Certificate checks stay on.'),
+  serverUrl: text('Kutt server URL', 'Origin only, for example https://go.example.com. Use HTTPS unless Kutt is on this computer (localhost or a loopback IP address).'),
   apiKey: text('Kutt API key', 'From Kutt Settings, API key. Stored in the system keychain when Joplin has one. Regenerating the key in Kutt invalidates this value.', true),
   domain: text('Custom short domain', 'Optional Kutt custom-domain hostname, such as go.example.com. Leave empty to use the Kutt default domain.'),
   autoShorten: bool('Automatically shorten newly published notes', true, 'Applies only to notes published after this plugin has seen the current share list. It does not publish notes and does not backfill older shares.'),

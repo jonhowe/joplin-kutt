@@ -39,6 +39,21 @@ test('Joplin SAML skips email login; missing shares are success', async () => {
   assert.equal(await client.unpublish('abc'), 'missing');
 });
 
+test('Joplin sends neither passwords nor sessions to a remote HTTP server', async () => {
+  let requests = 0;
+  const options = { baseUrl: 'http://notes.example.test/joplin', fetchImpl: async () => {
+    requests++;
+    return new Response(JSON.stringify({ id: sessionId }));
+  } };
+  await assert.rejects(new JoplinServerClient({ ...options, email, password }).login(), {
+    message: /^Use HTTPS for remote servers/,
+  });
+  await assert.rejects(new JoplinServerClient({ ...options, sessionId }).ping(), {
+    message: /^Use HTTPS for remote servers/,
+  });
+  assert.equal(requests, 0);
+});
+
 test('Joplin rejects a traversal-shaped share id before login', async () => {
   let requests = 0;
   const client = new JoplinServerClient({ baseUrl, email, password, fetchImpl: async () => {
