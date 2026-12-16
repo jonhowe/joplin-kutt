@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.9
 
 Added an explicit opt-in for plain HTTP to remote Kutt and Joplin servers. The risk acknowledgment is off by default and does not bypass HTTPS certificate checks.
 
