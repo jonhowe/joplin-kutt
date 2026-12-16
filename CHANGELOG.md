@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.7
 
 Added project links to the plugin manifest, clarified installation and Joplin account requirements, and removed the unused submission script and its dependencies.
 
