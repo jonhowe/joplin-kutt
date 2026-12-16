@@ -6,7 +6,7 @@ Shorten a published Joplin note URL with your self-hosted Kutt server. Joplin st
 
 ## Supported versions
 
-- Joplin Desktop 3.8 or later with Joplin Server, Joplin Cloud, or Joplin Server SAML as the sync target.
+- Joplin Desktop 3.7.24 or later with Joplin Server, Joplin Cloud, or Joplin Server SAML as the sync target.
 - Kutt 3.2.x with `/api/v2` and `X-API-KEY` authentication.
 
 ## Install
@@ -78,6 +78,6 @@ Run `npm run dist`. The packaged plugin is `publish/com.jhowe.joplin-kutt.jpl`.
 
 ## Upgrade and uninstall
 
-Install the new `.jpl` over the existing plugin to upgrade. Settings and synced note user data remain.
+Releases use [Semantic Versioning](https://semver.org/) and `vMAJOR.MINOR.PATCH` tags. Install a newer `.jpl` over the existing plugin to upgrade. Settings and synced note user data remain.
 
 Uninstall from **Options → Plugins**. This leaves Kutt links in place and does not erase synced mappings. Use **Remove shortened URL** on each note before uninstall to clear those mappings. Otherwise they remain on the notes until removed or replaced when a note is shortened again after reinstalling.
