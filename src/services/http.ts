@@ -19,10 +19,12 @@ function isLoopback(hostname: string): boolean {
 export async function request<T>(
   fetchImpl: FetchImpl, url: string, init: RequestInit, timeoutMs: number,
   handle: (response: HttpResponse) => Promise<T>, networkError: (cause: unknown) => Error,
+  allowInsecureHttp = false,
 ): Promise<T> {
   const { protocol, hostname } = new URL(url);
-  if (protocol !== 'https:' && (protocol !== 'http:' || !isLoopback(hostname))) {
-    throw new Error('Use HTTPS for remote servers. HTTP is allowed only for localhost or a loopback IP address.');
+  if (protocol !== 'https:' && protocol !== 'http:') throw new Error('The server URL must use HTTP or HTTPS.');
+  if (protocol === 'http:' && allowInsecureHttp !== true && !isLoopback(hostname)) {
+    throw new Error('Use HTTPS for remote servers, or check “I accept the risk of using plain HTTP” in Options → Kutt.');
   }
 
   const controller = new AbortController();

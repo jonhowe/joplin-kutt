@@ -28,6 +28,7 @@ export interface KuttLink {
 
 export interface KuttSettings {
   serverUrl: string;
+  allowInsecureHttp: boolean;
   apiKey: string;
   domain: string;
   autoShorten: boolean;

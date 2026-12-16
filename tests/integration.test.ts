@@ -270,3 +270,45 @@ test('connection test reports the Joplin HTTP failure after a successful Kutt ch
     'Kutt connection ok. 2 links visible to this key.\nJoplin Server: GET https://notes.example.test/api/shares\nHTTP 401: Joplin Server rejected the password or session.',
   ]);
 });
+
+test('remote HTTP stays blocked unless the user checks the risk acknowledgment', async t => {
+  t.mock.method(console, 'error', () => {});
+  const requests: string[] = [];
+  const app = await setup(async (url, init) => {
+    requests.push(`${init.method} ${url}`);
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    if (init.method === 'POST') return new Response(JSON.stringify({ id: link.kuttId, link: shortUrl }), { status: 201 });
+    return new Response('{"total":2}');
+  });
+  app.settings.serverUrl = 'http://go.example.test';
+  app.globals['sync.11.path'] = 'http://notes.example.test';
+
+  await app.run('test');
+  assert.deepEqual(requests, []);
+  assert.match(app.clipboard.at(-1) ?? '', /I accept the risk of using plain HTTP/);
+  app.settings.allowInsecureHttp = 'false';
+  await app.run('generate');
+  assert.deepEqual(requests, []);
+
+  app.settings.allowInsecureHttp = true;
+  await app.run('test');
+  await app.run('generate');
+  assert.deepEqual(requests, [
+    'GET http://go.example.test/api/v2/links?limit=1',
+    'GET http://notes.example.test/api/shares',
+    'POST http://go.example.test/api/v2/links',
+  ]);
+
+  app.settings.allowInsecureHttp = false;
+  await app.run('unpublish');
+  assert.equal(requests.length, 3);
+  assert.equal(app.note.is_shared, 1);
+
+  app.settings.allowInsecureHttp = true;
+  await app.run('unpublish');
+  assert.deepEqual(requests.slice(3), [
+    'DELETE http://notes.example.test/api/shares/share',
+    'DELETE http://go.example.test/api/v2/links/uuid',
+  ]);
+  assert.equal(app.note.is_shared, 0);
+});

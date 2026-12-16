@@ -22,6 +22,7 @@ export class KuttError extends Error {
 interface Options {
   origin: string;
   apiKey: string;
+  allowInsecureHttp?: boolean;
   fetchImpl?: FetchImpl;
   timeoutMs?: number;
 }
@@ -40,7 +41,9 @@ export class KuttClient {
     if (body) headers['Content-Type'] = 'application/json';
     return request(this.fetchImpl, `${this.options.origin}/api/v2/links${path}`, {
       method, headers, body: body ? JSON.stringify(body) : undefined,
-    }, this.timeoutMs, handle, cause => new KuttError(0, 'Kutt is unreachable.', redact(errorDetail(cause), [this.options.apiKey])));
+    }, this.timeoutMs, handle,
+    cause => new KuttError(0, 'Kutt is unreachable.', redact(errorDetail(cause), [this.options.apiKey])),
+    this.options.allowInsecureHttp);
   }
 
   private async failure(response: HttpResponse, missingMessage?: string): Promise<never> {

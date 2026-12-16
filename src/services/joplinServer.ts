@@ -14,6 +14,7 @@ interface Options {
   email?: string;
   password?: string;
   sessionId?: string;
+  allowInsecureHttp?: boolean;
   fetchImpl?: FetchImpl;
   timeoutMs?: number;
 }
@@ -39,7 +40,9 @@ export class JoplinServerClient {
     else if (this.session) headers['X-API-AUTH'] = this.session;
     return request(this.fetchImpl, `${this.baseUrl}${path}`, {
       method, headers, body: body ? JSON.stringify(body) : undefined,
-    }, this.timeoutMs, handle, cause => new JoplinServerError(0, 'Joplin Server is unreachable.', redact(errorDetail(cause), [this.options.password ?? '', this.options.sessionId ?? '', this.session])));
+    }, this.timeoutMs, handle,
+    cause => new JoplinServerError(0, 'Joplin Server is unreachable.', redact(errorDetail(cause), [this.options.password ?? '', this.options.sessionId ?? '', this.session])),
+    this.options.allowInsecureHttp);
   }
 
   private async failure(response: HttpResponse): Promise<never> {

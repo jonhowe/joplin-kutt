@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Added an explicit opt-in for plain HTTP to remote Kutt and Joplin servers. The risk acknowledgment is off by default and does not bypass HTTPS certificate checks.
+
 ## 0.1.8
 
 Kutt and Joplin API requests now require HTTPS unless the endpoint is on the same computer. Plain HTTP remains available on localhost and loopback IP addresses.

@@ -28,7 +28,7 @@ export function configuredKutt(settings: KuttSettings, fetchImpl: FetchImpl): Ku
   if (!apiKey) throw new Error(configMessage);
   let origin: string;
   try { origin = normalizeKuttOrigin(settings.serverUrl); } catch { throw new Error(configMessage); }
-  return new KuttClient({ origin, apiKey, fetchImpl });
+  return new KuttClient({ origin, apiKey, fetchImpl, allowInsecureHttp: settings.allowInsecureHttp });
 }
 
 export function createShortener(

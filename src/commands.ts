@@ -32,16 +32,19 @@ export function editorLinkActions(note: { isShared: boolean; deleted: boolean } 
 }
 const noRecord = 'No short URL yet. Use Generate shortened URL.';
 
-function joplinClient(sync: ConnectedSyncContext, password: string, fetchImpl: FetchImpl): JoplinServerClient {
+function joplinClient(
+  sync: ConnectedSyncContext, password: string, fetchImpl: FetchImpl, allowInsecureHttp: boolean,
+): JoplinServerClient {
   if (!sync.baseUrl.trim() || (sync.target !== 11 && !sync.email.trim())) {
     throw new Error('Joplin sync settings are missing a server URL or email.');
   }
+  const options = { baseUrl: sync.baseUrl, fetchImpl, allowInsecureHttp };
   if (sync.target === 11) {
     if (!sync.sessionId) throw new Error('Reconnect Joplin Server in the sync settings. No session is stored.');
-    return new JoplinServerClient({ baseUrl: sync.baseUrl, sessionId: sync.sessionId, fetchImpl });
+    return new JoplinServerClient({ ...options, sessionId: sync.sessionId });
   }
   if (!password) throw new Error('Set the Joplin Server password in Joplin settings, section Kutt, to unpublish from the plugin.');
-  return new JoplinServerClient({ baseUrl: sync.baseUrl, email: sync.email, password, fetchImpl });
+  return new JoplinServerClient({ ...options, email: sync.email, password });
 }
 
 export async function registerCommands(
@@ -166,7 +169,8 @@ export async function registerCommands(
     }
     if (shareId) {
       if (!sync.connected) { await error(notConnected); return; }
-      await joplinClient(sync, sync.target === 11 ? '' : await password(), api.fetch).unpublish(shareId);
+      const allowInsecureHttp = await settings.value('allowInsecureHttp') === true;
+      await joplinClient(sync, sync.target === 11 ? '' : await password(), api.fetch, allowInsecureHttp).unpublish(shareId);
       if (note?.isShared && !await shares.clearLocalPublishedFlag(id)) {
         await error('Joplin Server share was removed, but the local published flag could not be cleared. Sync once.');
       }
@@ -216,7 +220,7 @@ export async function registerCommands(
       if (!apiKey) throw new Error('Kutt API key is empty. Set it in Options → Kutt.');
       const origin = normalizeKuttOrigin(config.serverUrl);
       stage = 'Kutt';
-      const total = await new KuttClient({ origin, apiKey, fetchImpl: traceFetch }).ping();
+      const total = await new KuttClient({ origin, apiKey, fetchImpl: traceFetch, allowInsecureHttp: config.allowInsecureHttp }).ping();
       kuttSuccess = `Kutt connection ok. ${total} links visible to this key.`;
       stage = 'Joplin Server';
       lastRequest = '';
@@ -228,7 +232,7 @@ export async function registerCommands(
         await toast(`${kuttSuccess} Set the Joplin Server password to unpublish from the plugin.`, 'success');
         return;
       }
-      await joplinClient(sync, secret, traceFetch).ping();
+      await joplinClient(sync, secret, traceFetch, config.allowInsecureHttp).ping();
     } catch (cause) {
       const failure = cause instanceof KuttError || cause instanceof JoplinServerError ? cause : null;
       const status = failure ? (failure.status ? `HTTP ${failure.status}: ` : 'Transport error: ') : '';
