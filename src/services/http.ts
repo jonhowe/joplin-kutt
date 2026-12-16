@@ -4,24 +4,29 @@ export interface HttpResponse extends Pick<Response, 'status' | 'ok' | 'text'> {
 
 export type FetchImpl = (url: string, init: RequestInit) => Promise<HttpResponse>;
 
+export function errorDetail(cause: unknown): string {
+  if (typeof cause === 'string') return cause;
+  if (!cause || typeof cause !== 'object') return '';
+  const code = 'code' in cause && typeof cause.code === 'string' ? cause.code : '';
+  const message = 'message' in cause && typeof cause.message === 'string' ? cause.message : '';
+  return code && message.includes(code) ? message : [code, message].filter(Boolean).join(': ');
+}
+
 export async function request<T>(
   fetchImpl: FetchImpl, url: string, init: RequestInit, timeoutMs: number,
-  handle: (response: HttpResponse) => Promise<T>, networkError: () => Error,
+  handle: (response: HttpResponse) => Promise<T>, networkError: (cause: unknown) => Error,
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response: HttpResponse | undefined;
   try {
-    try {
-      // Never forward credentials to another origin via an HTTP redirect.
-      response = await fetchImpl(url, { ...init, signal: controller.signal, redirect: 'error' });
-    } catch {
-      throw networkError();
-    }
+    // Never forward credentials to another origin via an HTTP redirect.
+    response = await fetchImpl(url, { ...init, signal: controller.signal, redirect: 'error' });
     return await handle(response);
   } catch (error) {
-    if (controller.signal.aborted || error instanceof TypeError || (error as Error)?.name === 'AbortError') {
-      throw networkError();
+    if (controller.signal.aborted) throw networkError(`Request timed out after ${timeoutMs} ms.`);
+    if (!response || error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) {
+      throw networkError(error);
     }
     throw error;
   } finally {

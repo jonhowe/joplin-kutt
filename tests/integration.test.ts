@@ -219,3 +219,31 @@ test('reconcile waits for both a cleared flag and an absent share', async () => 
   assert.deepEqual(paths, ['DELETE https://go.example.test/api/v2/links/uuid']);
   assert.equal(await app.store.readRecord(noteId), null);
 });
+
+test('connection test logs the failed request without the API key, even with debug off', async t => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const paths: string[] = [];
+  const app = await setup(async url => {
+    paths.push(url);
+    throw Object.assign(new Error('connect refused kutt-key'), { code: 'ECONNREFUSED' });
+  });
+  await app.run('test');
+  assert.deepEqual(paths, ['https://go.example.test/api/v2/links?limit=1']);
+  const text = 'Kutt: GET https://go.example.test/api/v2/links?limit=1\nTransport error: Kutt is unreachable. (ECONNREFUSED: connect refused [redacted])';
+  assert.match(app.pages.at(-1) ?? '', /Connection test failed/);
+  assert.ok(app.pages.at(-1)?.includes(text));
+  assert.deepEqual(app.clipboard, [text]);
+  assert.deepEqual(logged.mock.calls.map(call => call.arguments), [[`[kutt] ${text}`]]);
+});
+
+test('connection test reports the Joplin HTTP failure after a successful Kutt check', async t => {
+  t.mock.method(console, 'error', () => {});
+  const app = await setup(async url => url.startsWith('https://go.example.test')
+    ? new Response('{"total":2}')
+    : new Response('joplin-session', { status: 401 }));
+  app.globals['sync.11.path'] = 'https://notes.example.test/private-prefix/';
+  await app.run('test');
+  assert.deepEqual(app.clipboard, [
+    'Kutt connection ok. 2 links visible to this key.\nJoplin Server: GET https://notes.example.test/api/shares\nHTTP 401: Joplin Server rejected the password or session.',
+  ]);
+});

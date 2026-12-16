@@ -54,7 +54,7 @@ Short URL:  https://go.example.com/home-lab-documentation
 
 - **Kutt 401:** Re-paste or regenerate the Kutt API key.
 - **Joplin Server 401:** Re-enter the Joplin Server password, or reconnect in Joplin's sync settings if you use SAML.
-- **Connection error:** Check the server URL, certificate and network. Kutt failing does not undo native Joplin publishing.
+- **Connection error:** Run **Test Kutt connection** from **Tools → Kutt** or the Joplin command palette. A failed test opens a log with the attempted endpoint and HTTP status or transport error. **Copy log** puts the redacted text on the clipboard. Kutt failing does not undo native Joplin publishing.
 - **Share not listed:** Sync once, then try Generate again.
 - **Email sign-in disabled:** Unpublish from Joplin's Publish dialog, then use **Remove shortened URL**.
 - **Joplin share removed but Kutt deletion failed:** Restore the Kutt connection, then run **Unpublish and remove shortened URL** again or use **Remove shortened URL**.

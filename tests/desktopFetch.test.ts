@@ -24,6 +24,6 @@ test('desktop transport reads authenticated JSON and refuses a redirect', async 
   const client = new KuttClient({ origin: 'http://go.example.test', apiKey: 'test-key', fetchImpl: desktopFetch });
   assert.equal(await client.ping(), 12);
   status = 302;
-  await assert.rejects(client.ping(), { status: 0 });
+  await assert.rejects(client.ping(), { status: 0, detail: 'HTTP 302 redirect refused. Use the final server URL.' });
   assert.equal(sent, 2);
 });

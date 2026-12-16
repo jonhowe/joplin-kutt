@@ -37,8 +37,14 @@ test('Kutt errors are credential-safe and failed fetches report status 0', async
       return true;
     });
   }
-  const offline = new KuttClient({ origin, apiKey, fetchImpl: async () => { throw new Error(apiKey); } });
-  await assert.rejects(offline.ping(), { status: 0, message: 'Kutt is unreachable.' });
+  const offline = new KuttClient({ origin, apiKey, fetchImpl: async () => { throw new Error(`connect ECONNREFUSED ${apiKey}`); } });
+  await assert.rejects(offline.ping(), (error: KuttError) => {
+    assert.equal(error.status, 0);
+    assert.equal(error.message, 'Kutt is unreachable.');
+    assert.equal(error.detail, 'connect ECONNREFUSED [redacted]');
+    assert.equal(error.detail.includes(apiKey), false);
+    return true;
+  });
 });
 
 test('Kutt rejects malformed successful create responses', async () => {
@@ -52,7 +58,12 @@ test('Kutt aborts a stalled request', async () => {
   const client = new KuttClient({ origin, apiKey, timeoutMs: 5, fetchImpl: async (_url, { signal }) =>
     new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
   });
-  await assert.rejects(client.ping(), { status: 0, message: 'Kutt is unreachable.' });
+  await assert.rejects(client.ping(), { status: 0, message: 'Kutt is unreachable.', detail: 'Request timed out after 5 ms.' });
+});
+
+test('Kutt connection test rejects an HTML success response from the wrong server', async () => {
+  const client = new KuttClient({ origin, apiKey, fetchImpl: async () => new Response('<h1>Proxy home</h1>') });
+  await assert.rejects(client.ping(), { status: 200, message: /Expected a Kutt API JSON response/ });
 });
 
 test('Kutt ping, stats and delete use the link endpoints', async () => {

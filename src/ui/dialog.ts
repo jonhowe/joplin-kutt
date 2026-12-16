@@ -9,11 +9,10 @@ const style = `<style>
     font-size: var(--joplin-font-size);
     margin: 16px;
     width: 34em;
-    max-width: calc(100vw - 32px);
   }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .65em 1em; }
   dt { font-weight: bold; }
-  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 </style>`;
 
 export async function createDialog(dialogs: DialogsApi, id: string, buttons: { id: string; title: string }[]) {

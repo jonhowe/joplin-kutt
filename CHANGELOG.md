@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+Restored the Tools → Kutt menu on Joplin 3.7.24. Test Kutt connection now opens a copyable failure log with the attempted endpoint and HTTP status or transport error, without credentials.
+
 ## 0.1.3
 
 The note list menu keeps Generate shortened URL only. Copy and Unpublish appear on the markdown editor right-click menu when the note is published or has a short URL.

@@ -1,16 +1,19 @@
 import type { JoplinApi, ToastType } from './joplin';
 import { readKuttSettings } from './settings';
 import type { FetchImpl } from './services/http';
-import { JoplinServerClient } from './services/joplinServer';
+import { JoplinServerClient, JoplinServerError } from './services/joplinServer';
+import { KuttClient, KuttError } from './services/kutt';
 import type { ConnectedSyncContext, JoplinShares } from './services/joplinShares';
-import { KuttError } from './services/kutt';
-import type { Lifecycle } from './services/lifecycle';
 import { shouldDelete } from './services/mapping';
+import { normalizeKuttOrigin } from './utils/config';
+import type { Lifecycle } from './services/lifecycle';
 import { configuredKutt, notConnected, type ShortenNote } from './services/shorten';
 import type { Store } from './services/store';
+import { createDialog } from './ui/dialog';
 import { createResultDialog } from './ui/resultDialog';
 import { createStatsDialog } from './ui/statsDialog';
 import type { Log } from './utils/log';
+import { redact } from './utils/redact';
 import { noteShare } from './utils/shareCache';
 
 const condition = 'oneNoteSelected && !noteIsDeleted && joplinServerConnected';
@@ -38,6 +41,9 @@ export async function registerCommands(
   const { settings, clipboard, workspace, commands, dialogs } = api;
   const showResult = await createResultDialog(api);
   const showStats = await createStatsDialog(dialogs);
+  const showTestLog = await createDialog(dialogs, 'kutt-test', [
+    { id: 'copy', title: 'Copy log' }, { id: 'cancel', title: 'Close' },
+  ]);
   const toast = (message: string, type: ToastType = 'info') => api.showToast({ message, type });
   const error = async (value: unknown) => toast(await log.clean(value), 'error');
   const kutt = async () => configuredKutt(await readKuttSettings(settings), api.fetch);
@@ -171,21 +177,49 @@ export async function registerCommands(
   }));
 
   await registerGlobal('test', 'Test Kutt connection', async () => {
-    const total = await (await kutt()).ping();
-    const ok = `Kutt connection ok. ${total} links visible to this key.`;
+    let stage = 'Kutt settings';
+    let kuttSuccess = '';
+    let lastRequest = '';
+    let sessionId = '';
+    const traceFetch: FetchImpl = async (url, init) => {
+      const parsed = new URL(url);
+      // Log only the origin and API route, never credentials or a sync URL prefix.
+      const route = parsed.pathname.slice(parsed.pathname.lastIndexOf('/api/'));
+      lastRequest = `${init.method} ${parsed.origin}${route}${stage === 'Kutt' ? parsed.search : ''}`;
+      return api.fetch(url, init);
+    };
     try {
+      const config = await readKuttSettings(settings);
+      const apiKey = config.apiKey.trim();
+      if (!apiKey) throw new Error('Kutt API key is empty. Set it in Options → Kutt.');
+      const origin = normalizeKuttOrigin(config.serverUrl);
+      stage = 'Kutt';
+      const total = await new KuttClient({ origin, apiKey, fetchImpl: traceFetch }).ping();
+      kuttSuccess = `Kutt connection ok. ${total} links visible to this key.`;
+      stage = 'Joplin Server';
+      lastRequest = '';
       const sync = await shares.readSyncContext();
-      if (!sync.connected) { await toast(ok, 'success'); return; }
+      if (!sync.connected) { await toast(kuttSuccess, 'success'); return; }
+      sessionId = sync.sessionId;
       const secret = sync.target === 11 ? '' : await password();
       if (sync.target !== 11 && !secret) {
-        await toast(`${ok} Set the Joplin Server password to unpublish from the plugin.`, 'success');
+        await toast(`${kuttSuccess} Set the Joplin Server password to unpublish from the plugin.`, 'success');
         return;
       }
-      await joplinClient(sync, secret, api.fetch).ping();
-      await toast(`${ok} Joplin Server login ok.`, 'success');
+      await joplinClient(sync, secret, traceFetch).ping();
     } catch (cause) {
-      await error(`Kutt connection ok, but Joplin Server login failed. ${await log.clean(cause)}`);
+      const failure = cause instanceof KuttError || cause instanceof JoplinServerError ? cause : null;
+      const status = failure ? (failure.status ? `HTTP ${failure.status}: ` : 'Transport error: ') : '';
+      const detail = failure?.detail ? ` (${failure.detail})` : '';
+      const message = cause instanceof Error ? cause.message : String(cause);
+      const text = await log.clean(redact([
+        kuttSuccess, `${stage}: ${lastRequest ? `${lastRequest}\n` : ''}${status}${message}${detail}`,
+      ].filter(Boolean).join('\n'), [sessionId]));
+      await log.error(text);
+      if (await showTestLog('Connection test failed', [['Log', text]]) === 'copy') await clipboard.writeText(text);
+      return;
     }
+    await toast(`${kuttSuccess} Joplin Server login ok.`, 'success');
   });
 
   await registerGlobal('reconcile', 'Clean up unpublished Kutt links', async () => {
@@ -197,7 +231,8 @@ export async function registerCommands(
   const noteCommands = ['generate', 'copy', 'open', 'stats', 'unpublish', 'remove'];
   const item = (name: string) => ({ commandName: `kutt.${name}` });
   await api.createToolsMenu('kutt-tools', 'Kutt', [
-    ...noteCommands.map(item), { type: 'separator' }, item('test'), item('reconcile'),
+    // Desktop 3.7.24 resolves every leaf as a command, even a separator.
+    ...noteCommands.map(item), item('test'), item('reconcile'),
   ]);
   await api.createNoteMenuItem('kutt-context-generate', 'kutt.generate');
   await api.workspace.filterEditorContextMenu(async menu => {

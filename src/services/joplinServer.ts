@@ -1,8 +1,9 @@
 import { validateShareId } from '../utils/publicUrl';
-import { parseJson, request, type FetchImpl, type HttpResponse } from './http';
+import { redact } from '../utils/redact';
+import { errorDetail, parseJson, request, type FetchImpl, type HttpResponse } from './http';
 
 export class JoplinServerError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly detail = '') {
     super(message);
     this.name = 'JoplinServerError';
   }
@@ -38,7 +39,7 @@ export class JoplinServerClient {
     else if (this.session) headers['X-API-AUTH'] = this.session;
     return request(this.fetchImpl, `${this.baseUrl}${path}`, {
       method, headers, body: body ? JSON.stringify(body) : undefined,
-    }, this.timeoutMs, handle, () => new JoplinServerError(0, 'Joplin Server is unreachable.'));
+    }, this.timeoutMs, handle, cause => new JoplinServerError(0, 'Joplin Server is unreachable.', redact(errorDetail(cause), [this.options.password ?? '', this.options.sessionId ?? '', this.session])));
   }
 
   private async failure(response: HttpResponse): Promise<never> {

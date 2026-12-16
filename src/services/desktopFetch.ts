@@ -15,7 +15,7 @@ export const desktopFetch: FetchImpl = (url, init) => new Promise((resolve, reje
     const status = response.statusCode;
     if (init.redirect === 'error' && status >= 300 && status < 400) {
       response.destroy();
-      reject(new Error('HTTP redirect refused.'));
+      reject(new Error(`HTTP ${status} redirect refused. Use the final server URL.`));
       return;
     }
     resolve({

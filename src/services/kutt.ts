@@ -1,6 +1,6 @@
 import type { KuttLink } from '../types';
 import { redact } from '../utils/redact';
-import { parseJson, request, type FetchImpl, type HttpResponse } from './http';
+import { errorDetail, parseJson, request, type FetchImpl, type HttpResponse } from './http';
 
 export interface KuttStats {
   visit_count: number;
@@ -13,7 +13,7 @@ export interface KuttStats {
 }
 
 export class KuttError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly detail = '') {
     super(message);
     this.name = 'KuttError';
   }
@@ -40,7 +40,7 @@ export class KuttClient {
     if (body) headers['Content-Type'] = 'application/json';
     return request(this.fetchImpl, `${this.options.origin}/api/v2/links${path}`, {
       method, headers, body: body ? JSON.stringify(body) : undefined,
-    }, this.timeoutMs, handle, () => new KuttError(0, 'Kutt is unreachable.'));
+    }, this.timeoutMs, handle, cause => new KuttError(0, 'Kutt is unreachable.', redact(errorDetail(cause), [this.options.apiKey])));
   }
 
   private async failure(response: HttpResponse, missingMessage?: string): Promise<never> {
@@ -108,8 +108,11 @@ export class KuttClient {
   ping(): Promise<number> {
     return this.send('?limit=1', 'GET', async response => {
       if (!response.ok) return this.failure(response);
-      const body = parseJson(await response.text()) as { total?: unknown } | undefined;
-      return typeof body?.total === 'number' ? body.total : 0;
+      const body = parseJson(await response.text());
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new KuttError(response.status, 'Expected a Kutt API JSON response. Check the Kutt server URL and any reverse proxy.');
+      }
+      return 'total' in body && typeof body.total === 'number' ? body.total : 0;
     });
   }
 }
