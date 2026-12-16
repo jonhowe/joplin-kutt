@@ -1,0 +1,83 @@
+# Kutt for Joplin
+
+## Overview
+
+Shorten a published Joplin note URL with your self-hosted Kutt server. Joplin still publishes the note; this plugin only shortens its existing public URL. Kutt outages do not block native publishing.
+
+## Supported versions
+
+- Joplin Desktop 3.8 or later with Joplin Server, Joplin Cloud, or Joplin Server SAML as the sync target.
+- Kutt 3.2.x with `/api/v2` and `X-API-KEY` authentication.
+
+## Install
+
+In Joplin, go to **Options → Plugins → gear → Install from file**. Choose `publish/com.jhowe.joplin-kutt.jpl` and restart Joplin.
+
+## Configuration
+
+In **Options → Kutt**, set the Kutt server URL (for example `https://go.example.com`) and API key. Leave **Custom short domain** blank to use the Kutt default. Automatic shortening, copying, and reuse are on by default. Title-based slugs and automatic deletion are off by default. **Tools → Kutt → Test Kutt connection** checks credentials without creating or deleting a link.
+
+## Kutt API key
+
+In Kutt, open **Settings → API key → Generate key**, then paste the key into Joplin. Regenerating the key replaces the previous key.
+
+## Usage
+
+- Publish with Joplin's **Publish note…** dialog as usual. With automatic shortening on, a toast shows the short URL after Joplin writes the share list. With copying on, the short URL goes to the clipboard.
+- Use **Generate shortened URL** on the note toolbar, in the note context menu, or in **Tools → Kutt** for a note published before the plugin was installed. The same menu has commands to copy or open the short URL and view its statistics.
+- To keep the note published, choose **Remove shortened URL**. This deletes a link the plugin created, or forgets the mapping if the link was reused.
+- To unpublish, right-click the note and choose **Unpublish and remove shortened URL**. Set **Joplin Server password** first unless you use SAML. The command removes the Joplin share, deletes a Kutt link the plugin created, and leaves any reused Kutt link in place.
+
+## Dialog mockup
+
+```text
+Kutt
+Note: Home Lab Documentation
+Public URL: https://notes.example.com/shares/abc
+Short URL:  https://go.example.com/home-lab-documentation
+[Copy short URL] [Close]
+```
+
+## Limitations
+
+- The plugin cannot change the URL Joplin's publish dialog copies. With copy enabled, the plugin copies the short URL afterward, which replaces the clipboard.
+- The plugin cannot tell that a note is published until Joplin's share list (`sync.shareCache`) contains it. Sync if Generate says the share is not listed yet.
+- Automatic shortening does not backfill shares that already existed the first time the plugin read the share list.
+- Title changes do not change an existing short URL.
+- Note list context menu and Tools → Kutt include `Unpublish and remove shortened URL`. It deletes the Joplin share and deletes the mapped Kutt link only if the plugin created it. Joplin Server and Joplin Cloud need the plugin's Joplin Server password setting. SAML reuses Joplin's stored session.
+- Automatic cleanup deletes only Kutt links this plugin created and only when that setting is on. After confirmation, the Unpublish command also deletes plugin-created links when automatic cleanup is off. Neither command deletes reused Kutt links.
+- A deleted note's short URL can be removed on this desktop only if this desktop has the local index entry. Another desktop that never loaded the note cannot see that index.
+- Notebook publishing is not shortened.
+- Encrypted notes still follow Joplin's own rule: publishing requires unencrypted upload to be allowed. This plugin does not change that.
+
+## Troubleshooting
+
+- **Kutt 401:** Re-paste or regenerate the Kutt API key.
+- **Joplin Server 401:** Re-enter the Joplin Server password, or reconnect in Joplin's sync settings if you use SAML.
+- **Connection error:** Check the server URL, certificate and network. Kutt failing does not undo native Joplin publishing.
+- **Share not listed:** Sync once, then try Generate again.
+- **Email sign-in disabled:** Unpublish from Joplin's Publish dialog, then use **Remove shortened URL**.
+- **Joplin share removed but Kutt deletion failed:** Restore the Kutt connection, then run **Unpublish and remove shortened URL** again or use **Remove shortened URL**.
+
+## Security
+
+The Kutt API key and Joplin Server password are secure Joplin settings, stored in the system keychain when available. Neither is written to notes or logs. TLS certificate verification stays on. Kutt receives the public URL and, if enabled, a slug rather than the title or note body. Joplin Server receives the password only on `POST /api/sessions`; the returned session ID authenticates requests to list or delete shares. The link mapping syncs as note user data, not as part of the note body.
+
+## Development
+
+```sh
+npm install
+npm test
+```
+
+Tests run offline with fake HTTP responses.
+
+## Build
+
+Run `npm run dist`. The packaged plugin is `publish/com.jhowe.joplin-kutt.jpl`.
+
+## Upgrade and uninstall
+
+Install the new `.jpl` over the existing plugin to upgrade. Settings and synced note user data remain.
+
+Uninstall from **Options → Plugins**. This leaves Kutt links in place and does not erase synced mappings. Use **Remove shortened URL** on each note before uninstall to clear those mappings. Otherwise they remain on the notes until removed or replaced when a note is shortened again after reinstalling.

@@ -1,0 +1,220 @@
+import { test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import { registerCommands } from '../src/commands';
+import type { JoplinApi } from '../src/joplin';
+import type { FetchImpl } from '../src/services/http';
+import { createJoplinShares } from '../src/services/joplinShares';
+import { createLifecycle } from '../src/services/lifecycle';
+import { createShortener } from '../src/services/shorten';
+import { createStore } from '../src/services/store';
+import type { LinkRecord } from '../src/types';
+import { createLog } from '../src/utils/log';
+
+const noteId = 'note';
+const target = 'https://notes.example.test/shares/share';
+const shortUrl = 'https://go.example.test/short';
+const cachedShare = { id: 'share', type: 1, note_id: noteId, folder_id: '' };
+const link: LinkRecord = {
+  shareId: cachedShare.id, publicUrl: target, kuttId: 'uuid', shortUrl, owned: true,
+  createdAt: 10, verifiedAt: 10, removeWhenUnpublished: false,
+};
+
+async function setup(fetch: FetchImpl) {
+  const settings: Record<string, unknown> = {
+    serverUrl: 'https://go.example.test', apiKey: 'kutt-key', domain: '', autoShorten: true,
+    autoCopy: false, reuseLinks: true, customSlugs: false, deleteOnUnpublish: false, debug: false,
+  };
+  const globals: Record<string, unknown> = {
+    'sync.target': 11, 'sync.11.path': 'https://notes.example.test', 'sync.11.id': 'joplin-session',
+    'sync.shareCache': { shares: [cachedShare] },
+  };
+  const note = { id: noteId, title: 'Home & Lab', is_shared: 1, deleted_time: 0 };
+  let record: unknown;
+  let confirm = 0;
+  let syncComplete: () => void | Promise<void>;
+  let noteChanged: (event: { id: string; event: number }) => void | Promise<void>;
+  const actions = new Map<string, (ids?: string[]) => Promise<void>>();
+  const toasts: string[] = [];
+  const confirmations: string[] = [];
+  const pages: string[] = [];
+  const clipboard: string[] = [];
+  const nativeCommands: string[] = [];
+  const api: JoplinApi = {
+    fetch,
+    settings: {
+      registerSection: async () => {}, registerSettings: async () => {},
+      values: async keys => Object.fromEntries(keys.map(key => [key, settings[key]])),
+      value: async key => settings[key], setValue: async (key, value) => { settings[key] = value; },
+      globalValues: async keys => keys.map(key => globals[key]),
+    },
+    data: {
+      get: async () => ({ ...note }), put: async (_path, _query, body) => { Object.assign(note, body); },
+      userDataGet: async <T>() => record as T, userDataSet: async (_type, _id, _key, value) => { record = value; },
+      userDataDelete: async () => { record = undefined; },
+    },
+    workspace: {
+      selectedNote: async () => ({ id: noteId }), selectedNoteIds: async () => [noteId],
+      onNoteChange: async handler => { noteChanged = handler; },
+      onSyncComplete: async handler => { syncComplete = handler; },
+    },
+    commands: {
+      register: async command => { actions.set(command.name, command.execute); },
+      execute: async name => { nativeCommands.push(name); },
+    },
+    clipboard: { writeText: async value => { clipboard.push(value); } },
+    dialogs: {
+      create: async id => id, setHtml: async (_handle, html) => { pages.push(html); },
+      setButtons: async () => {}, setFitToContent: async () => {},
+      open: async () => ({ id: 'copy' }),
+      showMessageBox: async text => { confirmations.push(text); return confirm; },
+    },
+    showToast: async ({ message }) => { toasts.push(message); },
+    createToolsMenu: async () => {}, createNoteMenuItem: async () => {}, createNoteToolbarButton: async () => {},
+  };
+  const log = createLog(api.settings);
+  const shares = createJoplinShares(api);
+  const store = createStore(api, shares.notePublishState);
+  const shorten = createShortener(api.settings, shares, store, log, fetch);
+  const lifecycle = createLifecycle(api, shares, store, shorten, log);
+  await registerCommands(api, shares, store, shorten, lifecycle, log);
+  return {
+    note, settings, globals, store, shorten, lifecycle, toasts, confirmations, nativeCommands, clipboard, pages,
+    run: (name: string) => actions.get(`kutt.${name}`)([noteId]), cancel: () => { confirm = 1; },
+    sync: () => syncComplete(), update: () => noteChanged({ id: noteId, event: 2 }),
+  };
+}
+
+test('parallel shortening and later title edits produce one link; Generate escapes the title', async () => {
+  let requests = 0;
+  const app = await setup(async (url, request) => {
+    requests++;
+    assert.equal(url, 'https://go.example.test/api/v2/links');
+    assert.deepEqual(JSON.parse(request.body as string), { target, reuse: true });
+    return new Response(JSON.stringify({ id: 'uuid', link: shortUrl }), { status: 201 });
+  });
+  const first = app.shorten(noteId, 'auto');
+  const second = app.shorten(noteId, 'manual');
+  const [a, b] = await Promise.all([first, second]);
+  assert.ok(a.ok && b.ok);
+  assert.equal(a.record.shortUrl, b.record.shortUrl);
+  app.note.title = '<renamed> & copied';
+  await app.run('generate');
+  assert.equal(requests, 1);
+  assert.match(app.pages[0], /&lt;renamed&gt; &amp; copied/);
+  assert.deepEqual(app.clipboard, [shortUrl]);
+});
+
+test('watchers skip the baseline and retry a newly published share after failure', async () => {
+  const targets: string[] = [];
+  const app = await setup(async (_url, request) => {
+    targets.push(JSON.parse(request.body as string).target);
+    return targets.length <= 2 ? new Response('{}', { status: 503 })
+      : new Response(JSON.stringify({ id: 'uuid', link: shortUrl }), { status: 201 });
+  });
+  await app.lifecycle.watch();
+  await app.sync();
+  assert.deepEqual(targets, []);
+  app.settings.autoCopy = true;
+  app.globals['sync.shareCache'] = { shares: [{ ...cachedShare, id: 'republished' }] };
+  await app.update();
+  await app.sync();
+  await app.sync();
+  await app.sync();
+  assert.deepEqual(targets, Array(3).fill('https://notes.example.test/shares/republished'));
+  assert.deepEqual(app.clipboard, [shortUrl]);
+  assert.equal(app.toasts.filter(message => message.includes('was not created')).length, 1);
+  assert.equal(app.toasts.at(-1), `Short URL copied: ${shortUrl}`);
+});
+
+test('generating for a private note only offers to open the native publish dialog', async () => {
+  let requests = 0;
+  const app = await setup(async () => { requests++; return new Response('{}'); });
+  app.note.is_shared = 0;
+  await app.run('generate');
+  assert.equal(requests, 0);
+  assert.deepEqual(app.nativeCommands, ['showShareNoteDialog']);
+  assert.equal(app.note.is_shared, 0);
+  assert.match(app.confirmations[0], /will not publish it for you/);
+});
+
+test('slug collision retries end with one unslugged POST', async () => {
+  const slugs: (string | undefined)[] = [];
+  const app = await setup(async (_url, request) => {
+    slugs.push(JSON.parse(request.body as string).customurl);
+    if (slugs.length <= 9) return new Response(JSON.stringify({ error: 'Custom URL is already in use.' }), { status: 500 });
+    return new Response(JSON.stringify({ id: 'uuid', link: shortUrl }), { status: 201 });
+  });
+  app.settings.customSlugs = true;
+  assert.equal((await app.shorten(noteId, 'manual')).ok, true);
+  assert.deepEqual(slugs, ['home-lab', ...Array.from({ length: 8 }, (_, i) => `home-lab-${i + 2}`), undefined]);
+});
+
+test('confirmed unpublish never deletes a reused Kutt link', async () => {
+  const paths: string[] = [];
+  const app = await setup(async (url, request) => {
+    paths.push(`${request.method} ${url}`);
+    return new Response(null, { status: 204 });
+  });
+  await app.store.writeRecord(noteId, { ...link, owned: false });
+  await app.run('unpublish');
+  assert.deepEqual(paths, ['DELETE https://notes.example.test/api/shares/share']);
+  assert.equal(app.note.is_shared, 0);
+  assert.equal(await app.store.readRecord(noteId), null);
+  assert.match(app.confirmations[0], /will be left in place/);
+});
+
+test('unpublish waits for confirmation and leaves Kutt untouched if Joplin refuses', async () => {
+  const paths: string[] = [];
+  const app = await setup(async (url, request) => {
+    paths.push(`${request.method} ${url}`);
+    return new Response(null, { status: 403 });
+  });
+  await app.store.writeRecord(noteId, link);
+  await app.run('unpublish');
+  app.cancel();
+  await app.run('unpublish');
+  assert.deepEqual(paths, ['DELETE https://notes.example.test/api/shares/share']);
+  assert.equal(app.note.is_shared, 1);
+  assert.deepEqual(await app.store.readRecord(noteId), link);
+});
+
+test('unpublish retries Kutt after partial failure, including a stale share cache', async () => {
+  const paths: string[] = [];
+  const app = await setup(async (url, request) => {
+    paths.push(`${request.method} ${url}`);
+    const statuses = [204, 500, 404, 200];
+    return new Response(null, { status: statuses[paths.length - 1] });
+  });
+  await app.store.writeRecord(noteId, link);
+  await app.run('unpublish');
+  assert.equal(app.note.is_shared, 0);
+  assert.deepEqual(await app.store.readRecord(noteId), link);
+  assert.match(app.toasts[0], /Kutt link was not deleted/);
+  await app.run('unpublish');
+  assert.deepEqual(paths, [
+    'DELETE https://notes.example.test/api/shares/share', 'DELETE https://go.example.test/api/v2/links/uuid',
+    'DELETE https://notes.example.test/api/shares/share', 'DELETE https://go.example.test/api/v2/links/uuid',
+  ]);
+  assert.equal(await app.store.readRecord(noteId), null);
+});
+
+test('reconcile waits for both a cleared flag and an absent share', async () => {
+  const paths: string[] = [];
+  const app = await setup(async (url, request) => {
+    paths.push(`${request.method} ${url}`);
+    return new Response(null, { status: 404 });
+  });
+  await app.store.writeRecord(noteId, link);
+  app.settings.deleteOnUnpublish = true;
+  app.note.is_shared = 0;
+  await app.lifecycle.reconcile();
+  assert.deepEqual(await app.store.readRecord(noteId), link);
+  app.globals['sync.shareCache'] = { shares: [] };
+  app.note.is_shared = 1;
+  await app.lifecycle.reconcile();
+  assert.deepEqual(await app.store.readRecord(noteId), link);
+  app.note.is_shared = 0;
+  await app.lifecycle.reconcile();
+  assert.deepEqual(paths, ['DELETE https://go.example.test/api/v2/links/uuid']);
+  assert.equal(await app.store.readRecord(noteId), null);
+});

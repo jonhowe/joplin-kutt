@@ -1,0 +1,202 @@
+import type { JoplinApi, ToastType } from './joplin';
+import { readKuttSettings } from './settings';
+import type { FetchImpl } from './services/http';
+import { JoplinServerClient } from './services/joplinServer';
+import type { ConnectedSyncContext, JoplinShares } from './services/joplinShares';
+import { KuttError } from './services/kutt';
+import type { Lifecycle } from './services/lifecycle';
+import { shouldDelete } from './services/mapping';
+import { configuredKutt, notConnected, type ShortenNote } from './services/shorten';
+import type { Store } from './services/store';
+import { createResultDialog } from './ui/resultDialog';
+import { createStatsDialog } from './ui/statsDialog';
+import type { Log } from './utils/log';
+import { noteShare } from './utils/shareCache';
+
+const condition = 'oneNoteSelected && !noteIsDeleted && joplinServerConnected';
+const noRecord = 'No short URL yet. Use Generate shortened URL.';
+
+function joplinClient(sync: ConnectedSyncContext, password: string, fetchImpl: FetchImpl): JoplinServerClient {
+  if (!sync.baseUrl.trim() || (sync.target !== 11 && !sync.email.trim())) {
+    throw new Error('Joplin sync settings are missing a server URL or email.');
+  }
+  if (sync.target === 11) {
+    if (!sync.sessionId) throw new Error('Reconnect Joplin Server in the sync settings. No session is stored.');
+    return new JoplinServerClient({ baseUrl: sync.baseUrl, sessionId: sync.sessionId, fetchImpl });
+  }
+  if (!password) throw new Error('Set the Joplin Server password in Joplin settings, section Kutt, to unpublish from the plugin.');
+  return new JoplinServerClient({ baseUrl: sync.baseUrl, email: sync.email, password, fetchImpl });
+}
+
+export async function registerCommands(
+  api: JoplinApi, shares: JoplinShares, store: Store, shortenNote: ShortenNote, lifecycle: Lifecycle, log: Log,
+): Promise<void> {
+  const { settings, clipboard, workspace, commands, dialogs } = api;
+  const showResult = await createResultDialog(api);
+  const showStats = await createStatsDialog(dialogs);
+  const toast = (message: string, type: ToastType = 'info') => api.showToast({ message, type });
+  const error = async (value: unknown) => toast(await log.clean(value), 'error');
+  const kutt = async () => configuredKutt(await readKuttSettings(settings), api.fetch);
+  const password = async () => {
+    const value = await settings.value('joplinPassword');
+    return typeof value === 'string' ? value : '';
+  };
+
+  function registerNote(name: string, label: string, run: (noteId: string) => Promise<void>, iconName?: string) {
+    return commands.register({ name: `kutt.${name}`, label, iconName, enabledCondition: condition,
+      execute: async noteIds => {
+        try {
+          const selected = noteIds ?? await workspace.selectedNoteIds();
+          if (selected.length > 1) { await toast('Select a single note.'); return; }
+          const id = noteIds ? noteIds[0] : (await workspace.selectedNote())?.id;
+          if (id) await run(id);
+        } catch (cause) { await error(cause); }
+      },
+    });
+  }
+
+  function registerGlobal(name: string, label: string, run: () => Promise<void>) {
+    return commands.register({ name: `kutt.${name}`, label, execute: async () => {
+      try { await run(); } catch (cause) { await error(cause); }
+    } });
+  }
+
+  await registerNote('generate', 'Generate shortened URL', async id => {
+    const result = await shortenNote(id, 'manual');
+    if (result.ok === false) {
+      if (result.reason !== 'not-published') { await error(result.message); return; }
+      const confirmed = await dialogs.showMessageBox("This note is not published. Open Joplin's Publish dialog? This plugin will not publish it for you.");
+      if (confirmed === 0) {
+        try { await commands.execute('showShareNoteDialog', [id]); } catch {
+          await error("Joplin's publish dialog is not available in this app.");
+        }
+      }
+      return;
+    }
+    if (await settings.value('autoCopy')) await clipboard.writeText(result.record.shortUrl);
+    await showResult(result.title, result.record);
+  }, 'fas fa-link');
+
+  await registerNote('copy', 'Copy shortened URL', async id => {
+    const record = await store.withNoteLock(id, () => store.readRecord(id));
+    if (!record) { await toast(noRecord); return; }
+    await clipboard.writeText(record.shortUrl);
+    await toast(`Short URL copied: ${record.shortUrl}`, 'success');
+  });
+
+  await registerNote('open', 'Open shortened URL', async id => {
+    const record = await store.withNoteLock(id, () => store.readRecord(id));
+    if (!record) { await toast(noRecord); return; }
+    const url = new URL(record.shortUrl);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      throw new Error('The stored short URL is not an HTTP or HTTPS URL.');
+    }
+    await commands.execute('openItem', record.shortUrl);
+  });
+
+  await registerNote('stats', 'View link statistics', async id => {
+    const stats = await store.withNoteLock(id, async () => {
+      const record = await store.readRecord(id);
+      if (!record) { await toast(noRecord); return; }
+      try { return await (await kutt()).stats(record.kuttId); } catch (cause) {
+        if (!(cause instanceof KuttError) || cause.status !== 404) throw cause;
+        await store.forgetRecord(id);
+        await toast('The Kutt link is gone. Generate a new short URL if you still want one.');
+      }
+    });
+    if (stats) await showStats(stats);
+  });
+
+  await registerNote('unpublish', 'Unpublish and remove shortened URL', id => store.withNoteLock(id, async () => {
+    const note = await shares.notePublishState(id);
+    const sync = await shares.readSyncContext();
+    const record = await store.readRecord(id);
+    const cached = sync.connected ? noteShare(sync.shares, id) : null;
+    const shareId = cached?.id ?? record?.shareId;
+    if ((!note || note.deleted) && !record) { await toast('That note is not available.'); return; }
+    if (!note?.isShared && !cached && !record) { await toast('This note is not published and has no short URL.'); return; }
+    const title = note?.title || '(untitled note)';
+    const deleteKutt = record && shouldDelete(record, true, false);
+    let message: string;
+    if (shareId) {
+      message = record
+        ? deleteKutt ? `Unpublish "${title}" on Joplin and delete its Kutt short URL ${record.shortUrl}?`
+          : `Unpublish "${title}" on Joplin and forget its stored short URL ${record.shortUrl}? This plugin did not create that Kutt link; it will be left in place.`
+        : `Unpublish "${title}" on Joplin? No Kutt link is stored.`;
+    } else if (record) {
+      message = deleteKutt
+        ? `Delete the Kutt short URL ${record.shortUrl}? The Joplin note is already unpublished.`
+        : `Forget the stored short URL ${record.shortUrl}? The Joplin note is already unpublished and the Kutt link will be left in place.`;
+    } else {
+      await error('Joplin has not listed a public share for this note yet. Sync, then try Unpublish and remove shortened URL again.');
+      return;
+    }
+    if (await dialogs.showMessageBox(await log.clean(message)) !== 0) return;
+    if (shareId) {
+      if (!sync.connected) { await error(notConnected); return; }
+      await joplinClient(sync, sync.target === 11 ? '' : await password(), api.fetch).unpublish(shareId);
+      if (note?.isShared && !await shares.clearLocalPublishedFlag(id)) {
+        await error('Joplin Server share was removed, but the local published flag could not be cleared. Sync once.');
+      }
+    }
+    if (record) {
+      if (deleteKutt) {
+        try { await (await kutt()).remove(record.kuttId); } catch (cause) {
+          await error(`Unpublished "${title}" on Joplin, but the Kutt link was not deleted. ${await log.clean(cause)}`);
+          return;
+        }
+      }
+      await store.forgetRecord(id);
+      await toast(deleteKutt ? `Unpublished "${title}" and deleted ${record.shortUrl}.`
+        : `Unpublished "${title}". The reused Kutt link was left in place.`, 'success');
+    } else {
+      await toast(`Unpublished "${title}".`, 'success');
+    }
+  }));
+
+  await registerNote('remove', 'Remove shortened URL', id => store.withNoteLock(id, async () => {
+    const record = await store.readRecord(id);
+    if (!record) { await toast('No short URL is stored for this note.'); return; }
+    const title = (await shares.notePublishState(id))?.title || '(untitled note)';
+    const deleteKutt = shouldDelete(record, true, false);
+    const message = deleteKutt ? `Delete the Kutt link this plugin created for "${title}"? The Joplin note stays published.`
+      : `Forget the stored short URL for "${title}"? The Kutt link was not created by this plugin and will be left in place.`;
+    if (await dialogs.showMessageBox(await log.clean(message)) !== 0) return;
+    if (deleteKutt) await (await kutt()).remove(record.kuttId);
+    await store.forgetRecord(id);
+  }));
+
+  await registerGlobal('test', 'Test Kutt connection', async () => {
+    const total = await (await kutt()).ping();
+    const ok = `Kutt connection ok. ${total} links visible to this key.`;
+    try {
+      const sync = await shares.readSyncContext();
+      if (!sync.connected) { await toast(ok, 'success'); return; }
+      const secret = sync.target === 11 ? '' : await password();
+      if (sync.target !== 11 && !secret) {
+        await toast(`${ok} Set the Joplin Server password to unpublish from the plugin.`, 'success');
+        return;
+      }
+      await joplinClient(sync, secret, api.fetch).ping();
+      await toast(`${ok} Joplin Server login ok.`, 'success');
+    } catch (cause) {
+      await error(`Kutt connection ok, but Joplin Server login failed. ${await log.clean(cause)}`);
+    }
+  });
+
+  await registerGlobal('reconcile', 'Clean up unpublished Kutt links', async () => {
+    const firstError = await lifecycle.reconcile();
+    if (firstError) await error(firstError);
+    else await toast('Cleanup finished.', 'success');
+  });
+
+  const noteCommands = ['generate', 'copy', 'open', 'stats', 'unpublish', 'remove'];
+  const item = (name: string) => ({ commandName: `kutt.${name}` });
+  await api.createToolsMenu('kutt-tools', 'Kutt', [
+    ...noteCommands.map(item), { type: 'separator' }, item('test'), item('reconcile'),
+  ]);
+  for (const command of noteCommands) {
+    await api.createNoteMenuItem(`kutt-context-${command}`, `kutt.${command}`);
+  }
+  await api.createNoteToolbarButton('kutt-toolbar', 'kutt.generate');
+}
