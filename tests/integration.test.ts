@@ -56,6 +56,7 @@ async function setup(fetch: FetchImpl) {
       selectedNote: async () => ({ id: noteId }), selectedNoteIds: async () => [noteId],
       onNoteChange: async handler => { noteChanged = handler; },
       onSyncComplete: async handler => { syncComplete = handler; },
+      filterEditorContextMenu: () => {},
     },
     commands: {
       register: async command => { actions.set(command.name, command.execute); },

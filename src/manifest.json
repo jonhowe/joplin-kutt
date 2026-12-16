@@ -4,7 +4,7 @@
   "name": "Kutt",
   "description": "Shorten published Joplin note URLs with a self-hosted Kutt server.",
   "author": "jhowe",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "app_min_version": "3.7.24",
   "platforms": ["desktop"],
   "categories": ["integrations"],

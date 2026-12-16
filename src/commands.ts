@@ -14,6 +14,10 @@ import type { Log } from './utils/log';
 import { noteShare } from './utils/shareCache';
 
 const condition = 'oneNoteSelected && !noteIsDeleted && joplinServerConnected';
+
+export function editorLinkMenuVisible(note: { isShared: boolean; deleted: boolean } | null, hasRecord: boolean): boolean {
+  return hasRecord || !!note?.isShared && !note.deleted;
+}
 const noRecord = 'No short URL yet. Use Generate shortened URL.';
 
 function joplinClient(sync: ConnectedSyncContext, password: string, fetchImpl: FetchImpl): JoplinServerClient {
@@ -195,8 +199,23 @@ export async function registerCommands(
   await api.createToolsMenu('kutt-tools', 'Kutt', [
     ...noteCommands.map(item), { type: 'separator' }, item('test'), item('reconcile'),
   ]);
-  for (const command of ['generate', 'copy', 'unpublish']) {
-    await api.createNoteMenuItem(`kutt-context-${command}`, `kutt.${command}`);
-  }
+  await api.createNoteMenuItem('kutt-context-generate', 'kutt.generate');
+  await api.workspace.filterEditorContextMenu(async menu => {
+    try {
+      const noteId = (await api.workspace.selectedNote())?.id;
+      if (!noteId) return menu;
+      const note = await shares.notePublishState(noteId);
+      const record = await store.readRecord(noteId);
+      if (!editorLinkMenuVisible(note, !!record)) return menu;
+      const args = [[noteId]];
+      menu.items.push(
+        { commandName: 'kutt.copy', commandArgs: args, label: 'Copy shortened URL' },
+        { commandName: 'kutt.unpublish', commandArgs: args, label: 'Unpublish and remove shortened URL' },
+      );
+    } catch (cause) {
+      await log.warn(cause);
+    }
+    return menu;
+  });
   await api.createNoteToolbarButton('kutt-toolbar', 'kutt.generate');
 }

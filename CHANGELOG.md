@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+The note list menu keeps Generate shortened URL only. Copy and Unpublish appear on the markdown editor right-click menu when the note is published or has a short URL.
+
 ## 0.1.2
 
 The note context menu now has Generate, Copy, and Unpublish only. Open, statistics, and Remove shortened URL stay under Tools → Kutt.

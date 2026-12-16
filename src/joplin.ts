@@ -27,6 +27,7 @@ export interface JoplinApi {
     selectedNoteIds(): Promise<string[]>;
     onNoteChange(callback: (event: { id: string; event: number }) => void): Promise<unknown>;
     onSyncComplete(callback: () => void): Promise<unknown>;
+    filterEditorContextMenu(handler: (menu: { items: { commandName?: string; commandArgs?: unknown[]; label?: string }[] }) => Promise<unknown>): void;
   };
   commands: {
     register(command: { name: string; label: string; iconName?: string; enabledCondition?: string; execute(noteIds?: string[]): Promise<void> }): Promise<void>;
