@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.8
 
 Kutt and Joplin API requests now require HTTPS unless the endpoint is on the same computer. Plain HTTP remains available on localhost and loopback IP addresses.
 
