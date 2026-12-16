@@ -10,7 +10,8 @@ const style = `<style>
     margin: 16px;
     width: 34em;
   }
-  p { max-width: 30em; }
+  p, p + dl { max-width: 30em; }
+  p + dl { padding-bottom: 1em; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .65em 1em; }
   dt { font-weight: bold; }
   dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -30,13 +30,12 @@ async function setup(fetch: FetchImpl) {
   };
   const note = { id: noteId, title: 'Home & Lab', is_shared: 1, deleted_time: 0 };
   let record: unknown;
-  let confirm = 0;
+  let unpublishChoice = 'unpublish';
   let publishChoice = 'continue';
   let syncComplete: () => void | Promise<void>;
   let noteChanged: (event: { id: string; event: number }) => void | Promise<void>;
   const actions = new Map<string, (ids?: string[]) => Promise<void>>();
   const toasts: string[] = [];
-  const confirmations: string[] = [];
   const pages: string[] = [];
   const clipboard: string[] = [];
   const nativeCommands: string[] = [];
@@ -67,8 +66,10 @@ async function setup(fetch: FetchImpl) {
     dialogs: {
       create: async id => id, setHtml: async (_handle, html) => { pages.push(html); },
       setButtons: async () => {}, setFitToContent: async () => {},
-      open: async handle => ({ id: handle === 'kutt-publish-prompt' ? publishChoice : 'copy' }),
-      showMessageBox: async text => { confirmations.push(text); return confirm; },
+      open: async handle => ({
+        id: handle === 'kutt-publish-prompt' ? publishChoice : handle === 'kutt-unpublish-prompt' ? unpublishChoice : 'copy',
+      }),
+      showMessageBox: async () => 0,
     },
     showToast: async ({ message }) => { toasts.push(message); },
     createToolsMenu: async () => {}, createNoteMenuItem: async () => {}, createNoteToolbarButton: async () => {},
@@ -80,8 +81,9 @@ async function setup(fetch: FetchImpl) {
   const lifecycle = createLifecycle(api, shares, store, shorten, log);
   await registerCommands(api, shares, store, shorten, lifecycle, log);
   return {
-    note, settings, globals, store, shorten, lifecycle, toasts, confirmations, nativeCommands, clipboard, pages,
-    run: (name: string) => actions.get(`kutt.${name}`)([noteId]), cancel: () => { confirm = 1; },
+    note, settings, globals, store, shorten, lifecycle, toasts, nativeCommands, clipboard, pages,
+    run: (name: string) => actions.get(`kutt.${name}`)([noteId]),
+    chooseUnpublish: (choice: 'unpublish' | 'cancel') => { unpublishChoice = choice; },
     cancelPublish: () => { publishChoice = 'cancel'; },
     sync: () => syncComplete(), update: () => noteChanged({ id: noteId, event: 2 }),
   };
@@ -173,7 +175,7 @@ test('confirmed unpublish never deletes a reused Kutt link', async () => {
   assert.deepEqual(paths, ['DELETE https://notes.example.test/api/shares/share']);
   assert.equal(app.note.is_shared, 0);
   assert.equal(await app.store.readRecord(noteId), null);
-  assert.match(app.confirmations[0], /will be left in place/);
+  assert.match(app.pages.at(-1) ?? '', /The short link will stay in Kutt/);
 });
 
 test('unpublish waits for confirmation and leaves Kutt untouched if Joplin refuses', async () => {
@@ -183,8 +185,17 @@ test('unpublish waits for confirmation and leaves Kutt untouched if Joplin refus
     return new Response(null, { status: 403 });
   });
   await app.store.writeRecord(noteId, link);
+  app.chooseUnpublish('cancel');
   await app.run('unpublish');
-  app.cancel();
+  assert.deepEqual(paths, []);
+  assert.equal(app.note.is_shared, 1);
+  assert.deepEqual(await app.store.readRecord(noteId), link);
+  const dialog = app.pages.at(-1) ?? '';
+  assert.match(dialog, /Home &amp; Lab/);
+  assert.match(dialog, /https:\/\/go\.example\.test\/short/);
+  assert.match(dialog, /The short link below will also be deleted/);
+
+  app.chooseUnpublish('unpublish');
   await app.run('unpublish');
   assert.deepEqual(paths, ['DELETE https://notes.example.test/api/shares/share']);
   assert.equal(app.note.is_shared, 1);

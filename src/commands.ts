@@ -43,6 +43,12 @@ export async function registerCommands(
   const showPublishPrompt = await createDialog(dialogs, 'kutt-publish-prompt', [
     { id: 'continue', title: 'Continue to Publish' }, { id: 'cancel', title: 'Cancel' },
   ]);
+  const showUnpublishPrompt = await createDialog(dialogs, 'kutt-unpublish-prompt', [
+    { id: 'unpublish', title: 'Unpublish Note' }, { id: 'cancel', title: 'Cancel' },
+  ]);
+  const showLinkCleanupPrompt = await createDialog(dialogs, 'kutt-unpublished-link-prompt', [
+    { id: 'remove', title: 'Remove Saved Link' }, { id: 'cancel', title: 'Cancel' },
+  ]);
   const showStats = await createStatsDialog(dialogs);
   const showTestLog = await createDialog(dialogs, 'kutt-test', [
     { id: 'copy', title: 'Copy log' }, { id: 'cancel', title: 'Close' },
@@ -131,21 +137,24 @@ export async function registerCommands(
     if (!note?.isShared && !cached && !record) { await toast('This note is not published and has no short URL.'); return; }
     const title = note?.title || '(untitled note)';
     const deleteKutt = record && shouldDelete(record, true, false);
-    let message: string;
-    if (shareId) {
-      message = record
-        ? deleteKutt ? `Unpublish "${title}" on Joplin and delete its Kutt short URL ${record.shortUrl}?`
-          : `Unpublish "${title}" on Joplin and forget its stored short URL ${record.shortUrl}? This plugin did not create that Kutt link; it will be left in place.`
-        : `Unpublish "${title}" on Joplin? No Kutt link is stored.`;
-    } else if (record) {
-      message = deleteKutt
-        ? `Delete the Kutt short URL ${record.shortUrl}? The Joplin note is already unpublished.`
-        : `Forget the stored short URL ${record.shortUrl}? The Joplin note is already unpublished and the Kutt link will be left in place.`;
-    } else {
+    if (!shareId && !record) {
       await error('Joplin has not listed a public share for this note yet. Sync, then try Unpublish and remove shortened URL again.');
       return;
     }
-    if (await dialogs.showMessageBox(await log.clean(message)) !== 0) return;
+    const rows: [string, string][] = [['Note', await log.clean(title)]];
+    if (record) rows.push(['Short link', await log.clean(record.shortUrl)]);
+    if (shareId) {
+      let description = 'Your note will stay in Joplin, but its public link will stop working.';
+      if (record) {
+        description += deleteKutt ? ' The short link below will also be deleted.'
+          : ' The short link will stay in Kutt, but it will no longer open this note.';
+      }
+      if (await showUnpublishPrompt('Unpublish this note?', rows, description) !== 'unpublish') return;
+    } else {
+      const description = deleteKutt ? 'This note is already unpublished. The short link below will be deleted.'
+        : 'This note is already unpublished. The saved link will be removed from this note but left in Kutt.';
+      if (await showLinkCleanupPrompt('Remove the saved short link?', rows, description) !== 'remove') return;
+    }
     if (shareId) {
       if (!sync.connected) { await error(notConnected); return; }
       await joplinClient(sync, sync.target === 11 ? '' : await password(), api.fetch).unpublish(shareId);

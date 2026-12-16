@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+Unpublish now shows the note and its short link separately, explains what will stop working, and offers **Unpublish Note** or **Cancel**.
+
 ## 0.1.5
 
 Generate shortened URL now explains why a private note needs to be published and offers **Continue to Publish** or **Cancel**. Publishing still requires confirmation in Joplin.
