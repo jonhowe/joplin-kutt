@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+Generate shortened URL now explains why a private note needs to be published and offers **Continue to Publish** or **Cancel**. Publishing still requires confirmation in Joplin.
+
 ## 0.1.4
 
 Restored the Tools → Kutt menu on Joplin 3.7.24. Test Kutt connection now opens a copyable failure log with the attempted endpoint and HTTP status or transport error, without credentials.

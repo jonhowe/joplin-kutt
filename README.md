@@ -23,7 +23,7 @@ In Kutt, open **Settings → API key → Generate key**, then paste the key into
 
 ## Usage
 
-- Publish with Joplin's **Publish note…** dialog as usual. With automatic shortening on, a toast shows the short URL after Joplin writes the share list. With copying on, the short URL goes to the clipboard.
+- Publish with Joplin's **Publish note…** dialog as usual. If you start with **Generate shortened URL** on a private note, choose **Continue to Publish** to open Joplin’s publishing screen. With automatic shortening and clipboard copying on, Kutt copies the short URL after Joplin records the new share.
 - Use **Generate shortened URL** on the note toolbar or in the note list menu for a note published before the plugin was installed. Open, statistics, and removing only the Kutt link are under **Tools → Kutt**.
 - To keep the note published, choose **Tools → Kutt → Remove shortened URL**. This deletes a link the plugin created, or forgets the mapping if the link was reused.
 - To unpublish, right-click inside the note editor and choose **Unpublish and remove shortened URL**. That item, and **Copy shortened URL**, appear only when the note is published or already has a short URL. Set **Joplin Server password** first unless you use SAML. The command removes the Joplin share, deletes a Kutt link the plugin created, and leaves any reused Kutt link in place.

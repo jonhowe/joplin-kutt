@@ -31,6 +31,7 @@ async function setup(fetch: FetchImpl) {
   const note = { id: noteId, title: 'Home & Lab', is_shared: 1, deleted_time: 0 };
   let record: unknown;
   let confirm = 0;
+  let publishChoice = 'continue';
   let syncComplete: () => void | Promise<void>;
   let noteChanged: (event: { id: string; event: number }) => void | Promise<void>;
   const actions = new Map<string, (ids?: string[]) => Promise<void>>();
@@ -66,7 +67,7 @@ async function setup(fetch: FetchImpl) {
     dialogs: {
       create: async id => id, setHtml: async (_handle, html) => { pages.push(html); },
       setButtons: async () => {}, setFitToContent: async () => {},
-      open: async () => ({ id: 'copy' }),
+      open: async handle => ({ id: handle === 'kutt-publish-prompt' ? publishChoice : 'copy' }),
       showMessageBox: async text => { confirmations.push(text); return confirm; },
     },
     showToast: async ({ message }) => { toasts.push(message); },
@@ -81,6 +82,7 @@ async function setup(fetch: FetchImpl) {
   return {
     note, settings, globals, store, shorten, lifecycle, toasts, confirmations, nativeCommands, clipboard, pages,
     run: (name: string) => actions.get(`kutt.${name}`)([noteId]), cancel: () => { confirm = 1; },
+    cancelPublish: () => { publishChoice = 'cancel'; },
     sync: () => syncComplete(), update: () => noteChanged({ id: noteId, event: 2 }),
   };
 }
@@ -127,7 +129,7 @@ test('watchers skip the baseline and retry a newly published share after failure
   assert.equal(app.toasts.at(-1), `Short URL copied: ${shortUrl}`);
 });
 
-test('generating for a private note only offers to open the native publish dialog', async () => {
+test('generating for a private note only opens Joplin publishing after Continue', async () => {
   let requests = 0;
   const app = await setup(async () => { requests++; return new Response('{}'); });
   app.note.is_shared = 0;
@@ -135,7 +137,17 @@ test('generating for a private note only offers to open the native publish dialo
   assert.equal(requests, 0);
   assert.deepEqual(app.nativeCommands, ['showShareNoteDialog']);
   assert.equal(app.note.is_shared, 0);
-  assert.match(app.confirmations[0], /will not publish it for you/);
+  assert.deepEqual(app.clipboard, []);
+});
+
+test('Cancel leaves a private note alone and does not start publishing', async () => {
+  const app = await setup(async () => new Response('{}'));
+  app.note.is_shared = 0;
+  app.cancelPublish();
+  await app.run('generate');
+  assert.deepEqual(app.nativeCommands, []);
+  assert.equal(app.note.is_shared, 0);
+  assert.deepEqual(app.clipboard, []);
 });
 
 test('slug collision retries end with one unslugged POST', async () => {

@@ -40,6 +40,9 @@ export async function registerCommands(
 ): Promise<void> {
   const { settings, clipboard, workspace, commands, dialogs } = api;
   const showResult = await createResultDialog(api);
+  const showPublishPrompt = await createDialog(dialogs, 'kutt-publish-prompt', [
+    { id: 'continue', title: 'Continue to Publish' }, { id: 'cancel', title: 'Cancel' },
+  ]);
   const showStats = await createStatsDialog(dialogs);
   const showTestLog = await createDialog(dialogs, 'kutt-test', [
     { id: 'copy', title: 'Copy log' }, { id: 'cancel', title: 'Close' },
@@ -75,8 +78,9 @@ export async function registerCommands(
     const result = await shortenNote(id, 'manual');
     if (result.ok === false) {
       if (result.reason !== 'not-published') { await error(result.message); return; }
-      const confirmed = await dialogs.showMessageBox("This note is not published. Open Joplin's Publish dialog? This plugin will not publish it for you.");
-      if (confirmed === 0) {
+      const choice = await showPublishPrompt('Create a short link', [],
+        'First, publish this note in Joplin. Once it’s published, anyone with the link can read it.');
+      if (choice === 'continue') {
         try { await commands.execute('showShareNoteDialog', [id]); } catch {
           await error("Joplin's publish dialog is not available in this app.");
         }
