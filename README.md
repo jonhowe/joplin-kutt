@@ -30,9 +30,10 @@ In Kutt, open **Settings → API key → Generate key**, then paste the key into
 ## Usage
 
 - Publish with Joplin's **Publish note…** dialog as usual. If you start with **Generate shortened URL** on a private note, choose **Continue to Publish** to open Joplin’s publishing screen. With automatic shortening and clipboard copying on, Kutt copies the short URL after Joplin records the new share.
-- Use **Generate shortened URL** on the note toolbar or in the note list menu for a note published before the plugin was installed. Open, statistics, and removing only the Kutt link are under **Tools → Kutt**.
-- To keep the note published, choose **Tools → Kutt → Remove shortened URL**. This deletes a link the plugin created, or forgets the mapping if the link was reused.
-- To unpublish from Kutt, choose **Tools → Kutt → Unpublish and remove shortened URL**. This command removes the Joplin share, deletes a Kutt link the plugin created, and leaves any reused Kutt link in place. You can still unpublish through Joplin’s own **Publish note…** dialog without giving Kutt your Joplin password.
+- In the Markdown editor, right-click a published note to **Copy shortened URL** if it has one, or **Generate shortened URL** if it doesn't. You can also unpublish from that menu. A private note has no Kutt items unless it still has a saved short link, in which case you can remove it.
+- **Tools → Kutt** keeps Generate, Copy, Open, and **Test Kutt connection** one level up. **Link management** groups statistics, unpublishing, link removal, and cleanup. Generate is also on the note toolbar and in the note list menu.
+- To remove a short link without unpublishing the note, choose **Tools → Kutt → Link management → Remove shortened URL**. This deletes a link the plugin created, or forgets the mapping if the link was reused.
+- To take a note offline from Kutt, choose **Tools → Kutt → Link management → Unpublish and remove shortened URL**. This removes the Joplin share and deletes a Kutt link the plugin created. You can still unpublish through Joplin’s own **Publish note…** dialog without giving Kutt your Joplin password.
 
 ## Dialog mockup
 
@@ -50,7 +51,7 @@ Short URL:  https://go.example.com/home-lab-documentation
 - The plugin cannot tell that a note is published until Joplin's share list (`sync.shareCache`) contains it. Sync if Generate says the share is not listed yet.
 - Automatic shortening does not backfill shares that already existed the first time the plugin read the share list.
 - Title changes do not change an existing short URL.
-- The note list menu has Generate shortened URL. The editor right-click menu has Copy and Unpublish only when that note is published or has a short URL. Tools → Kutt has every command. The rich-text editor does not receive those conditional items. Unpublish deletes the Joplin share and deletes the mapped Kutt link only if the plugin created it. Joplin Server and Joplin Cloud need the plugin's Joplin Server password setting. SAML reuses Joplin's stored session.
+- The conditional right-click actions are only available in the Markdown editor. Use **Tools → Kutt** in the rich-text editor.
 - Automatic cleanup deletes only Kutt links this plugin created and only when that setting is on. After confirmation, the Unpublish command also deletes plugin-created links when automatic cleanup is off. Neither command deletes reused Kutt links.
 - A deleted note's short URL can be removed on this desktop only if this desktop has the local index entry. Another desktop that never loaded the note cannot see that index.
 - Notebook publishing is not shortened.

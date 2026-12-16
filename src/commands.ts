@@ -18,8 +18,17 @@ import { noteShare } from './utils/shareCache';
 
 const condition = 'oneNoteSelected && !noteIsDeleted && joplinServerConnected';
 
-export function editorLinkMenuVisible(note: { isShared: boolean; deleted: boolean } | null, hasRecord: boolean): boolean {
-  return hasRecord || !!note?.isShared && !note.deleted;
+const editorLabels = {
+  generate: 'Generate shortened URL',
+  copy: 'Copy shortened URL',
+  unpublish: 'Unpublish and remove shortened URL',
+  remove: 'Remove shortened URL',
+};
+
+export function editorLinkActions(note: { isShared: boolean; deleted: boolean } | null, hasRecord: boolean): (keyof typeof editorLabels)[] {
+  if (!note || note.deleted) return [];
+  if (note.isShared) return [hasRecord ? 'copy' : 'generate', 'unpublish'];
+  return hasRecord ? ['remove'] : [];
 }
 const noRecord = 'No short URL yet. Use Generate shortened URL.';
 
@@ -80,7 +89,7 @@ export async function registerCommands(
     } });
   }
 
-  await registerNote('generate', 'Generate shortened URL', async id => {
+  await registerNote('generate', editorLabels.generate, async id => {
     const result = await shortenNote(id, 'manual');
     if (result.ok === false) {
       if (result.reason !== 'not-published') { await error(result.message); return; }
@@ -97,7 +106,7 @@ export async function registerCommands(
     await showResult(result.title, result.record);
   }, 'fas fa-link');
 
-  await registerNote('copy', 'Copy shortened URL', async id => {
+  await registerNote('copy', editorLabels.copy, async id => {
     const record = await store.withNoteLock(id, () => store.readRecord(id));
     if (!record) { await toast(noRecord); return; }
     await clipboard.writeText(record.shortUrl);
@@ -127,7 +136,7 @@ export async function registerCommands(
     if (stats) await showStats(stats);
   });
 
-  await registerNote('unpublish', 'Unpublish and remove shortened URL', id => store.withNoteLock(id, async () => {
+  await registerNote('unpublish', editorLabels.unpublish, id => store.withNoteLock(id, async () => {
     const note = await shares.notePublishState(id);
     const sync = await shares.readSyncContext();
     const record = await store.readRecord(id);
@@ -177,7 +186,7 @@ export async function registerCommands(
     }
   }));
 
-  await registerNote('remove', 'Remove shortened URL', id => store.withNoteLock(id, async () => {
+  await registerNote('remove', editorLabels.remove, id => store.withNoteLock(id, async () => {
     const record = await store.readRecord(id);
     if (!record) { await toast('No short URL is stored for this note.'); return; }
     const title = (await shares.notePublishState(id))?.title || '(untitled note)';
@@ -241,11 +250,15 @@ export async function registerCommands(
     else await toast('Cleanup finished.', 'success');
   });
 
-  const noteCommands = ['generate', 'copy', 'open', 'stats', 'unpublish', 'remove'];
   const item = (name: string) => ({ commandName: `kutt.${name}` });
   await api.createToolsMenu('kutt-tools', 'Kutt', [
     // Desktop 3.7.24 resolves every leaf as a command, even a separator.
-    ...noteCommands.map(item), item('test'), item('reconcile'),
+    item('generate'), item('copy'), item('open'),
+    {
+      label: 'Link management',
+      submenu: [item('stats'), item('unpublish'), item('remove'), item('reconcile')],
+    },
+    item('test'),
   ]);
   await api.createNoteMenuItem('kutt-context-generate', 'kutt.generate');
   await api.workspace.filterEditorContextMenu(async menu => {
@@ -253,13 +266,12 @@ export async function registerCommands(
       const noteId = (await api.workspace.selectedNote())?.id;
       if (!noteId) return menu;
       const note = await shares.notePublishState(noteId);
+      if (!note || note.deleted) return menu;
       const record = await store.readRecord(noteId);
-      if (!editorLinkMenuVisible(note, !!record)) return menu;
-      const args = [[noteId]];
-      menu.items.push(
-        { commandName: 'kutt.copy', commandArgs: args, label: 'Copy shortened URL' },
-        { commandName: 'kutt.unpublish', commandArgs: args, label: 'Unpublish and remove shortened URL' },
-      );
+      for (const action of editorLinkActions(note, !!record)) {
+        const label = action === 'unpublish' && !record ? 'Unpublish note' : editorLabels[action];
+        menu.items.push({ ...item(action), commandArgs: [[noteId]], label });
+      }
     } catch (cause) {
       await log.warn(cause);
     }

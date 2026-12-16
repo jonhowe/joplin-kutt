@@ -1,3 +1,4 @@
+import type { MenuItem } from 'api/types';
 import type { SettingsApi } from './settings';
 import type { FetchImpl } from './services/http';
 
@@ -36,7 +37,7 @@ export interface JoplinApi {
   clipboard: { writeText(text: string): Promise<void> };
   showToast(toast: { message: string; type: ToastType; duration?: number }): Promise<void>;
   dialogs: DialogsApi;
-  createToolsMenu(id: string, label: string, items: ({ commandName: string } | { type: 'separator' })[]): Promise<void>;
+  createToolsMenu(id: string, label: string, items: MenuItem[]): Promise<void>;
   createNoteMenuItem(id: string, command: string): Promise<unknown>;
   createNoteToolbarButton(id: string, command: string): Promise<unknown>;
 }

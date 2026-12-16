@@ -4,6 +4,8 @@
 
 Added project links to the plugin manifest, clarified installation and Joplin account requirements, and removed the unused submission script and its dependencies.
 
+The Markdown right-click menu now offers actions based on the note's publish state and saved short link. Tools → Kutt keeps frequent actions visible and groups statistics, unpublishing, removal, and cleanup under Link management.
+
 ## 0.1.6
 
 Unpublish now shows the note and its short link separately, explains what will stop working, and offers **Unpublish Note** or **Cancel**.
